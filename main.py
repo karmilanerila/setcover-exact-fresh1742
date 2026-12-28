@@ -1,7 +1,10 @@
+# Exact minimum set cover (T<=64 sets, U<=40 elements, M<=64 cases).
+# Packed-gain greedy upper bound, quantized dual-ascent lower bound with
+# swap cycles, branch and bound on the rarest uncovered element.
 import sys, random, time
 sys.setrecursionlimit(10000)
 
-# params via argv for experiments
+# Tuned defaults; argv key=value overrides remain for experiments.
 P = {'cycles':28,'ascent':1,'greedy':0,'order':4,'tiebreak':1,'gainmax':5,'seedhash':1,'ascentgap':2}
 GREEDY_TRIALS = P.get('greedy', 8)
 ROOT_CYCLES = P.get('cycles', 0)      # dual ascent+swap cycles at root
