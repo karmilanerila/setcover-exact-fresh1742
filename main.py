@@ -2,7 +2,7 @@ import sys, random, time
 sys.setrecursionlimit(10000)
 
 # params via argv for experiments
-P = {'cycles':28,'ascent':1,'greedy':0,'order':4}
+P = {'cycles':28,'ascent':1,'greedy':0,'order':4,'tiebreak':1,'gainmax':5,'seedhash':1,'ascentgap':2}
 GREEDY_TRIALS = P.get('greedy', 8)
 ROOT_CYCLES = P.get('cycles', 0)      # dual ascent+swap cycles at root
 NODE_ASCENT = P.get('ascent', 0)      # 1 = candidate ascent at node
@@ -107,12 +107,12 @@ def solve(U, masks):
         if rest == full:
             chosen.remove(i)
     ub = len(chosen)
-    rng = random.Random(999 + U * 7 + M)
+    rng = random.Random(999 + U * 7 + M + P.get('seedoff',0) + (P.get('seedhash',0) and (masks[0] & 0xffffff)))
     for _ in range(GREEDY_TRIALS):
         v = greedy([0.75 + rng.random() * 0.5 for _ in range(M)])
         if v < ub:
             ub = v
-    order_asc = sorted(range(U), key=lambda e: len(cover[e]))
+    order_asc = sorted(range(U), key=lambda e: (len(cover[e]), -co[e].bit_count())) if P.get('tiebreak') else sorted(range(U), key=lambda e: len(cover[e]))
     pack_order = sorted(range(U), key=lambda e: co[e].bit_count())
     # root dual weights via ascent + swap cycles (candidate sweeps)
     w0 = [0] * U
@@ -121,8 +121,18 @@ def solve(U, masks):
         best = -1
         bestw = w0[:]
         order = list(range(U))
+        cand_mask = full
         for cyc in range(ROOT_CYCLES):
-            if P.get('order',0)==1:
+            if P.get('candroot') and cyc:
+                elems = []
+                mm = cand_mask
+                while mm:
+                    l = mm & -mm
+                    elems.append(l.bit_length() - 1)
+                    mm ^= l
+                keys = rng.randbytes(U)
+                order = sorted(elems, key=keys.__getitem__)
+            elif P.get('order',0)==1:
                 order=sorted(range(U),key=w0.__getitem__,reverse=True)
             elif P.get('order',0)==2:
                 order=sorted(range(U),key=lambda e:rng.random())
@@ -145,11 +155,13 @@ def solve(U, masks):
             if tot > best:
                 best = tot
                 bestw = w0[:]
+            cand_mask = 0
             for _ in range(U // P.get('swapdiv',2)):
                 e = int(rng.random()*U)
                 if w0[e] > 0:
                     d = 1+int(rng.random()*w0[e])
                     w0[e] -= d
+                    cand_mask |= co[e]
                     for s in cover_t[e]:
                         ssum_r[s] -= d
         w0 = bestw
@@ -187,7 +199,7 @@ def solve(U, masks):
             return False
         pc = unc.bit_count()
         gb = gpacked.to_bytes(M, 'little')
-        if sum(sorted(gb, reverse=True)[:budget]) < pc:
+        if budget <= P.get('gainmax', 99) and sum(sorted(gb, reverse=True)[:budget]) < pc:
             return False
         if PACK_ASC:
             rem = unc
@@ -218,7 +230,7 @@ def solve(U, masks):
         if seen is not None and seen >= budget:
             return False
         # node dual ascent on candidates
-        if NODE_ASCENT and cand_mask:
+        if NODE_ASCENT and cand_mask and dsum > (budget - P.get('ascentgap',99)) * Q:
             w = w[:]
             ssum = ssum[:]
             mm = cand_mask & unc
